@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-        <title>Meme Tetris 3D</title>
+    <title>Meme Tetris 3D</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://adsgram.ai/js/sad.min.js"></script>
     <script>if (window.Telegram && window.Telegram.WebApp) { window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); }</script>
-
     <style>
         * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
         body { margin: 0; overflow: hidden; background: #070710; color: #fff; font-family: sans-serif; height: 100dvh; display: flex; justify-content: center; transition: background 0.5s; }
@@ -62,13 +62,7 @@
     </div>
 </div>
 <script>
-    let ysdk = null;
-    if (window.YaGames) {
-        YaGames.init().then(_sdk => {
-            ysdk = _sdk;
-            if (ysdk.features && ysdk.features.LoadingAPI) ysdk.features.LoadingAPI.ready();
-        }).catch(() => {});
-    }
+    const AdController = window.Adsgram ? window.Adsgram.init({ blockId: "65361" }) : null;
 
     const canvas = document.getElementById('game-canvas'), ctx = canvas.getContext('2d');
     const nextCanvas = document.getElementById('next-canvas'), nCtx = nextCanvas.getContext('2d');
@@ -208,7 +202,6 @@
     }
     function triggerGameOver() {
         isGameOver = true; playTone(300, 'sawtooth', 0.4, 70); vibro(150);
-        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.stop();
         document.getElementById('final-stats').innerText = `Счёт: ${score}  |  Рекорд: ${bestScore}`;
         document.getElementById('revive-btn').style.display = revivedUsed ? 'none' : 'inline-block';
         document.getElementById('over-modal').classList.remove('hidden');
@@ -217,18 +210,15 @@
         revivedUsed = true;
         for (let i = 0; i < 5; i++) { spawnExplosion(ROWS - 1 - i); board.pop(); board.unshift(Array(COLS).fill(0)); }
         isGameOver = false; document.getElementById('over-modal').classList.add('hidden');
-        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.start();
         playTone(520, 'sine', 0.3, 1040); lastTime = performance.now();
     }
     function watchAdToRevive() {
-        if (ysdk && ysdk.adv) {
+        if (AdController) {
             adPaused = true;
-            ysdk.adv.showRewardedVideo({
-                callbacks: {
-                    onRewarded: () => { executeRevive(); },
-                    onClose: () => { adPaused = false; lastTime = performance.now(); },
-                    onError: () => { adPaused = false; executeRevive(); }
-                }
+            AdController.show().then(() => {
+                adPaused = false; executeRevive();
+            }).catch(() => {
+                adPaused = false; lastTime = performance.now();
             });
         } else { executeRevive(); }
     }
@@ -263,17 +253,10 @@
         document.getElementById('start-modal').classList.add('hidden'); document.getElementById('over-modal').classList.add('hidden');
         themeIdx = 0; applyTheme(THEME_KEYS[0]); board = createBoard(); score = 0; lines = 0; dropInterval = 800; isGameOver = false; revivedUsed = false; player.next = null;
         document.getElementById('score').innerText = 0; playerReset(); lastTime = performance.now(); playTone(330, 'triangle', 0.2, 660);
-        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.start();
-    }
-    function handleRestart() {
-        if (ysdk && ysdk.adv) {
-            adPaused = true;
-            ysdk.adv.showFullscreenAdv({ callbacks: { onClose: () => { adPaused = false; startGame(); }, onError: () => { adPaused = false; startGame(); } } });
-        } else { startGame(); }
     }
     document.getElementById('sound-btn').addEventListener('click', () => { soundOn = !soundOn; document.getElementById('sound-btn').innerText = soundOn ? '🔊' : '🔇'; });
     document.getElementById('play-btn').addEventListener('click', startGame);
-    document.getElementById('restart-btn').addEventListener('click', handleRestart);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
     document.getElementById('revive-btn').addEventListener('click', watchAdToRevive);
     document.addEventListener('keydown', e => {
         if (e.key === 'ArrowLeft') playerMove(-1); else if (e.key === 'ArrowRight') playerMove(1);
@@ -285,25 +268,15 @@
     document.getElementById('btn-down').addEventListener('pointerdown', e => { e.preventDefault(); playerDrop(); });
     document.getElementById('btn-rotate').addEventListener('pointerdown', e => { e.preventDefault(); playerRotate(); });
     let tx = 0, ty = 0, tTime = 0;
-    document.addEventListener('touchstart', e => {
-        tx = e.touches[0].clientX;
-        ty = e.touches[0].clientY;
-        tTime = Date.now();
-    }, {passive: true});
-
+    document.addEventListener('touchstart', e => { const t = e.touches.item(0); tx = t.clientX; ty = t.clientY; tTime = Date.now(); }, {passive: true});
     document.addEventListener('touchend', e => {
         if (e.target.closest('button') || e.target.closest('.modal')) return;
-        const dx = e.changedTouches[0].clientX - tx;
-        const dy = e.changedTouches[0].clientY - ty;
-        const dt = Date.now() - tTime;
+        const t = e.changedTouches.item(0), dx = t.clientX - tx, dy = t.clientY - ty, dt = Date.now() - tTime;
         if (Math.abs(dx) < 15 && Math.abs(dy) < 15 && dt < 250) playerRotate();
         else if (Math.abs(dx) > Math.abs(dy)) playerMove(dx > 0 ? 1 : -1);
         else if (dy > 30) { dt < 200 ? playerHardDrop() : playerDrop(); }
     });
-
-    applyTheme('neon');
-    board = createBoard();
-    render();
+    applyTheme('neon'); board = createBoard(); render();
 </script>
 </body>
 </html>
