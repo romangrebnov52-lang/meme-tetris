@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <title>Meme Tetris 3D</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>if (window.Telegram && window.Telegram.WebApp) { window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); }</script>
+
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+        body { margin: 0; overflow: hidden; background: #070710; color: #fff; font-family: sans-serif; height: 100dvh; display: flex; justify-content: center; transition: background 0.5s; }
+        .app { position: relative; width: 100%; max-width: 460px; height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 10px; }
+        .top-bar { z-index: 3; display: flex; justify-content: space-between; align-items: center; background: rgba(15, 15, 28, 0.85); backdrop-filter: blur(8px); padding: 6px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.15); gap: 4px; }
+        .stat { text-align: center; }
+        .stat-label { font-size: 9px; color: #aaa; text-transform: uppercase; }
+        .stat-val { font-size: 17px; font-weight: 900; color: #00f3ff; }
+        .theme-badge { background: rgba(0,0,0,0.5); padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: bold; border: 1px solid rgba(255,255,255,0.2); }
+        #next-canvas { background: rgba(0,0,0,0.5); border-radius: 6px; border: 1px solid rgba(255,255,255,0.15); }
+        .icon-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 8px; width: 32px; height: 32px; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+        #meme-popup { position: absolute; top: 36%; left: 50%; transform: translate(-50%, -50%) scale(0.5); width: 92%; font-size: 22px; line-height: 1.25; font-weight: 900; text-align: center; color: #fff; text-shadow: 0 0 20px #ff007f, 2px 2px 0 #000, -1px -1px 0 #000; opacity: 0; transition: 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index: 4; pointer-events: none; white-space: pre-line; }
+        #meme-popup.show { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+        .controls { z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; height: 64px; }
+        .ctrl-btn { background: rgba(20, 20, 35, 0.85); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.2); border-radius: 14px; color: #fff; font-size: 22px; font-weight: bold; display: flex; justify-content: center; align-items: center; cursor: pointer; }
+        .ctrl-btn:active { background: #00f3ff; color: #000; transform: scale(0.95); }
+        .modal { position: absolute; inset: 0; z-index: 10; background: rgba(5, 5, 12, 0.88); backdrop-filter: blur(6px); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
+        .modal.hidden { display: none; }
+        .modal h1 { font-size: 28px; margin: 0 0 10px; background: linear-gradient(45deg, #00f3ff, #ff007f); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .modal p { color: #ccc; margin: 5px 0 20px; font-size: 16px; }
+        .btn-main { background: linear-gradient(45deg, #00f3ff, #b700ff); border: none; padding: 14px 28px; color: #fff; font-weight: bold; font-size: 16px; border-radius: 12px; cursor: pointer; width: 100%; max-width: 260px; margin-bottom: 12px; box-shadow: 0 0 20px rgba(0,243,255,0.4); }
+        .btn-ad { background: linear-gradient(45deg, #ff8800, #ff0055); border: none; padding: 14px 20px; color: #fff; font-weight: bold; font-size: 15px; border-radius: 12px; cursor: pointer; width: 100%; max-width: 260px; margin-bottom: 12px; box-shadow: 0 0 20px rgba(255,0,85,0.4); }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="top-bar">
+        <div class="stat"><div class="stat-label">Счёт</div><div id="score" class="stat-val">0</div></div>
+        <div class="stat"><div class="stat-label">Рекорд</div><div id="best" class="stat-val" style="color:#ffd700">0</div></div>
+        <div class="theme-badge" id="theme-name">🌌 НЕОН</div>
+        <canvas id="next-canvas" width="44" height="44"></canvas>
+        <button class="icon-btn" id="sound-btn">🔊</button>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    <div id="meme-popup">Ёлки-палки,\nда ты крут! 🔥</div>
+    <div class="controls">
+        <button class="ctrl-btn" id="btn-left">◀</button>
+        <button class="ctrl-btn" id="btn-down">▼</button>
+        <button class="ctrl-btn" id="btn-right">▶</button>
+        <button class="ctrl-btn" id="btn-rotate">↻</button>
+    </div>
+    <div class="modal" id="start-modal">
+        <h1>MEME TETRIS 3D</h1>
+        <p>Собирай линии, меняй реальности и бей мировые рекорды!</p>
+        <button class="btn-main" id="play-btn">▶ ИГРАТЬ</button>
+    </div>
+    <div class="modal hidden" id="over-modal">
+        <h1>ПОТРАЧЕНО 💀</h1>
+        <p id="final-stats">Счёт: 0</p>
+        <button class="btn-ad" id="revive-btn">📺 Второй шанс (-5 рядов)</button>
+        <button class="btn-main" id="restart-btn">↻ Новая игра</button>
+    </div>
+</div>
+<script>
+    let ysdk = null;
+    if (window.YaGames) {
+        YaGames.init().then(_sdk => {
+            ysdk = _sdk;
+            if (ysdk.features && ysdk.features.LoadingAPI) ysdk.features.LoadingAPI.ready();
+        }).catch(() => {});
+    }
+
+    const canvas = document.getElementById('game-canvas'), ctx = canvas.getContext('2d');
+    const nextCanvas = document.getElementById('next-canvas'), nCtx = nextCanvas.getContext('2d');
+    const COLS = 10, ROWS = 20;
+    const THEME_KEYS = ['neon', 'meme', 'retro', 'gold'];
+    const THEMES = {
+        neon: { title: '🌌 НЕОН', bg: '#070710', frame: '#00f3ff', colors: [null, '#00f3ff', '#0066ff', '#ff8800', '#ffe600', '#00ff66', '#b700ff', '#ff0055'], emojis: null },
+        meme: { title: '🗿 МЕМЫ', bg: '#18062c', frame: '#ff007f', colors: [null, '#ff007f', '#00ff88', '#ffcc00', '#00d9ff', '#ff5500', '#b700ff', '#ff2a2a'], emojis: [null, '🗿', '🤡', '🔥', '💀', '🧢', '🐸', '💩'] },
+        retro: { title: '👾 РЕТРО', bg: '#1e2b12', frame: '#9bbc0f', colors: [null, '#8bac0f', '#4a7a2c', '#9bbc0f', '#5c8f38', '#8bac0f', '#4a7a2c', '#9bbc0f'], emojis: null },
+        gold: { title: '👑 ЛЮКС', bg: '#140f04', frame: '#ffd700', colors: [null, '#ffd700', '#e5c100', '#ffaa00', '#ffe866', '#c9971c', '#daa520', '#fff099'], emojis: [null, '💎', '👑', '💰', '💵', '🏆', '🥂', '💳'] }
+    };
+    const PHRASES = ['Ёлки-палки,\nда ты крут! 🔥', 'Ёк-макарёк, да ты же так\nмировой рекорд побьёшь! 🏆', 'Ничего себе\nты киберспортсмен! 😎', 'Обалдеть, вот это\nювелирная работа! 💎', 'Ну ты даёшь,\nпросто машина! 🚀', 'Батюшки-светы,\nкак красиво вошло! ✨', 'Чиназес! Руки-базуки\nотдыхают! 🗿', 'Да ты просто\nлегенда тетриса! 👑'];
+    const SHAPES = [[],[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],[[2,0,0],[2,2,2],[0,0,0]],[[0,0,3],[3,3,3],[0,0,0]],[[4,4],[4,4]],[[0,5,5],[5,5,0],[0,0,0]],[[0,6,0],[6,6,6],[0,0,0]],[[7,7,0],[0,7,7],[0,0,0]]];
+
+    let themeIdx = 0, curTheme = 'neon', board = [], score = 0, bestScore = +localStorage.getItem('mt3d_best') || 0;
+    let lines = 0, dropCounter = 0, dropInterval = 800, lastTime = 0, isGameOver = true, revivedUsed = false, adPaused = false;
+    let player = { pos: {x: 0, y: 0}, matrix: null, next: null };
+    let particles = [], shake = 0, bounce = 0, rotY = 0, rotX = 0, popupTimer = null, soundOn = true, audioCtx = null;
+
+    document.getElementById('best').innerText = bestScore;
+
+    function playTone(freq, type, dur, slide = 0) {
+        if (!soundOn || adPaused) return;
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+    }
+    function vibro(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+    function resize() { canvas.width = canvas.offsetWidth * 2; canvas.height = canvas.offsetHeight * 2; }
+    window.addEventListener('resize', resize); resize();
+
+    function shade(hex, amt) {
+        let num = parseInt(hex.slice(1), 16);
+        let r = Math.min(255, Math.max(0, (num >> 16) + amt)), g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amt)), b = Math.min(255, Math.max(0, (num & 0x0000FF) + amt));
+        return '#' + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
+    }
+    function proj(px, py, pz) {
+        const cY = Math.cos(rotY), sY = Math.sin(rotY), cX = Math.cos(rotX), sX = Math.sin(rotX);
+        const x1 = px * cY - pz * sY, z1 = px * sY + pz * cY, y2 = py * cX - z1 * sX, z2 = py * sX + z1 * cX;
+        const sc = ((canvas.height * 0.68) / ROWS) * (28 / (28 - z2));
+        return { x: canvas.width / 2 + (Math.random() - 0.5) * shake * 20 + x1 * sc, y: canvas.height * 0.49 + bounce * 25 + (Math.random() - 0.5) * shake * 20 + y2 * sc, s: sc };
+    }
+    function poly(pts, fill, stroke) {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+    function drawCube(gx, gy, gz, id, ghost = false, size = 0.46) {
+        const t = THEMES[curTheme], col = t.colors[id], wx = gx - 4.5, wy = gy - 9.5, wz = gz;
+        const f = [proj(wx-size, wy-size, wz+size), proj(wx+size, wy-size, wz+size), proj(wx+size, wy+size, wz+size), proj(wx-size, wy+size, wz+size)];
+        if (ghost) { poly(f, null, col); return; }
+        const b = [proj(wx-size, wy-size, wz-size), proj(wx+size, wy-size, wz-size), proj(wx+size, wy+size, wz-size), proj(wx-size, wy+size, wz-size)];
+        if (wx < 0) poly([f[1], b[1], b[2], f[2]], shade(col, -45), '#000'); else poly([b[0], f[0], f[3], b[3]], shade(col, -45), '#000');
+        if (wy > 0) poly([b[0], b[1], f[1], f[0]], shade(col, 30), '#000'); else poly([f[3], f[2], b[2], b[3]], shade(col, -55), '#000');
+        poly(f, col, '#000');
+        if (t.emojis && size > 0.3) {
+            const c = proj(wx, wy, wz + size); ctx.font = Math.floor(c.s * 0.65) + 'px sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t.emojis[id], c.x, c.y + 2);
+        }
+    }
+    function drawNext() {
+        nCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+        if (!player.next) return;
+        const s = 10, ox = (nextCanvas.width - player.next[0].length * s) / 2, oy = (nextCanvas.height - player.next.length * s) / 2;
+        player.next.forEach((r, y) => r.forEach((v, x) => {
+            if (v) { nCtx.fillStyle = THEMES[curTheme].colors[v]; nCtx.fillRect(ox + x * s, oy + y * s, s - 1, s - 1); }
+        }));
+    }
+    function spawnExplosion(yRow) {
+        for (let i = 0; i < 24; i++) particles.push({ x: Math.random() * COLS, y: yRow, z: 0.5, id: Math.floor(Math.random() * 7) + 1, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.7) * 0.35, vz: Math.random() * 0.35 + 0.1, life: 1 });
+    }
+    function applyTheme(name) {
+        curTheme = name; document.getElementById('theme-name').innerText = THEMES[name].title;
+        document.body.style.background = THEMES[name].bg; drawNext();
+    }
+    function showPopup() {
+        const el = document.getElementById('meme-popup');
+        el.innerText = PHRASES[Math.floor(Math.random() * PHRASES.length)]; el.classList.add('show');
+        if (popupTimer) clearTimeout(popupTimer); popupTimer = setTimeout(() => el.classList.remove('show'), 1650);
+    }
+    function createBoard() { return Array.from({length: ROWS}, () => Array(COLS).fill(0)); }
+    function createPiece() { return SHAPES[Math.floor(Math.random() * 7) + 1].map(r => r.slice()); }
+    function collide(b, p) {
+        for (let y = 0; y < p.matrix.length; ++y)
+            for (let x = 0; x < p.matrix[y].length; ++x)
+                if (p.matrix[y][x] !== 0 && (b[y + p.pos.y] && b[y + p.pos.y][x + p.pos.x]) !== 0) return true;
+        return false;
+    }
+    function merge(b, p) { p.matrix.forEach((r, y) => r.forEach((v, x) => { if (v) b[y + p.pos.y][x + p.pos.x] = v; })); }
+    function rotate(m) {
+        for (let y = 0; y < m.length; ++y) for (let x = 0; x < y; ++x) [m[x][y], m[y][x]] = [m[y][x], m[x][y]];
+        m.forEach(r => r.reverse());
+    }
+    function playerRotate() {
+        if (isGameOver || adPaused || !player.matrix) return;
+        const pos = player.pos.x; let offset = 1; rotate(player.matrix);
+        while (collide(board, player)) {
+            player.pos.x += offset; offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > player.matrix[0].length) { rotate(player.matrix); rotate(player.matrix); rotate(player.matrix); player.pos.x = pos; return; }
+        }
+        playTone(480, 'triangle', 0.08, 680);
+    }
+    function playerMove(d) { if (!isGameOver && !adPaused && player.matrix) { player.pos.x += d; if (collide(board, player)) player.pos.x -= d; else playTone(260, 'sine', 0.05); } }
+    function playerDrop() {
+        if (isGameOver || adPaused || !player.matrix) return;
+        player.pos.y++;
+        if (collide(board, player)) { player.pos.y--; merge(board, player); playTone(140, 'square', 0.1, 60); vibro(20); arenaSweep(); playerReset(); bounce = 0.4; }
+        dropCounter = 0;
+    }
+    function playerHardDrop() {
+        if (isGameOver || adPaused || !player.matrix) return;
+        while (!collide(board, player)) player.pos.y++;
+        player.pos.y--; merge(board, player); playTone(120, 'sawtooth', 0.16, 40); vibro(40); arenaSweep(); playerReset(); dropCounter = 0; bounce = 1.1; shake = 0.5;
+    }
+    function arenaSweep() {
+        let rc = 0;
+        outer: for (let y = board.length - 1; y >= 0; --y) {
+            for (let x = 0; x < board[y].length; ++x) if (board[y][x] === 0) continue outer;
+            spawnExplosion(y); board.unshift(board.splice(y, 1)[0].fill(0)); ++y; rc++;
+        }
+        if (rc > 0) {
+            score += rc * rc * 100; lines += rc; dropInterval = Math.max(150, 800 - Math.floor(lines / 5) * 60);
+            document.getElementById('score').innerText = score;
+            if (score > bestScore) { bestScore = score; localStorage.setItem('mt3d_best', bestScore); document.getElementById('best').innerText = bestScore; }
+            themeIdx = (themeIdx + 1) % THEME_KEYS.length; applyTheme(THEME_KEYS[themeIdx]); showPopup(); shake = 0.8; vibro([40, 30, 60]);
+            playTone(440, 'triangle', 0.15, 880); setTimeout(() => playTone(660, 'triangle', 0.25, 1100), 100);
+        }
+    }
+    function triggerGameOver() {
+        isGameOver = true; playTone(300, 'sawtooth', 0.4, 70); vibro(150);
+        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.stop();
+        document.getElementById('final-stats').innerText = `Счёт: ${score}  |  Рекорд: ${bestScore}`;
+        document.getElementById('revive-btn').style.display = revivedUsed ? 'none' : 'inline-block';
+        document.getElementById('over-modal').classList.remove('hidden');
+    }
+    function executeRevive() {
+        revivedUsed = true;
+        for (let i = 0; i < 5; i++) { spawnExplosion(ROWS - 1 - i); board.pop(); board.unshift(Array(COLS).fill(0)); }
+        isGameOver = false; document.getElementById('over-modal').classList.add('hidden');
+        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.start();
+        playTone(520, 'sine', 0.3, 1040); lastTime = performance.now();
+    }
+    function watchAdToRevive() {
+        if (ysdk && ysdk.adv) {
+            adPaused = true;
+            ysdk.adv.showRewardedVideo({
+                callbacks: {
+                    onRewarded: () => { executeRevive(); },
+                    onClose: () => { adPaused = false; lastTime = performance.now(); },
+                    onError: () => { adPaused = false; executeRevive(); }
+                }
+            });
+        } else { executeRevive(); }
+    }
+    function playerReset() {
+        player.matrix = player.next || createPiece(); player.next = createPiece();
+        player.pos.y = 0; player.pos.x = Math.floor(COLS / 2) - Math.floor(player.matrix[0].length / 2);
+        drawNext(); if (collide(board, player)) triggerGameOver();
+    }
+    function render(t = 0) {
+        requestAnimationFrame(render);
+        if (!isGameOver && !adPaused && player.matrix) { dropCounter += t - lastTime; lastTime = t; if (dropCounter > dropInterval) playerDrop(); }
+        bounce *= 0.82; shake *= 0.85; rotY = Math.sin(t * 0.0012) * 0.14; rotX = Math.cos(t * 0.001) * 0.06;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const fr = [proj(-5, -10, -0.5), proj(5, -10, -0.5), proj(5, 10, -0.5), proj(-5, 10, -0.5)], ff = [proj(-5, -10, 0.5), proj(5, -10, 0.5), proj(5, 10, 0.5), proj(-5, 10, 0.5)];
+        poly(fr, 'rgba(0,0,0,0.55)', THEMES[curTheme].frame);
+        for (let i = 0; i < 4; i++) poly([fr[i], ff[i]], null, THEMES[curTheme].frame);
+        poly(ff, null, THEMES[curTheme].frame);
+        let cells = [];
+        board.forEach((r, y) => r.forEach((v, x) => { if (v) cells.push({ x, y, id: v, g: false }); }));
+        if (player.matrix && !isGameOver) {
+            let gy = player.pos.y; while (!collide(board, { matrix: player.matrix, pos: { x: player.pos.x, y: gy + 1 } })) gy++;
+            player.matrix.forEach((r, y) => r.forEach((v, x) => { if (v) { cells.push({ x: x + player.pos.x, y: y + gy, id: v, g: true }); cells.push({ x: x + player.pos.x, y: y + player.pos.y, id: v, g: false }); } }));
+        }
+        cells.sort((a, b) => (Math.abs(b.x - 4.5) + Math.abs(b.y - 9.5)) - (Math.abs(a.x - 4.5) + Math.abs(a.y - 9.5)));
+        cells.forEach(c => drawCube(c.x, c.y, 0, c.id, c.g));
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i]; p.x += p.vx; p.y += p.vy; p.z += p.vz; p.life -= 0.03;
+            if (p.life <= 0) particles.splice(i, 1); else drawCube(p.x, p.y, p.z, p.id, false, 0.25 * p.life);
+        }
+    }
+    function startGame() {
+        document.getElementById('start-modal').classList.add('hidden'); document.getElementById('over-modal').classList.add('hidden');
+        themeIdx = 0; applyTheme(THEME_KEYS[0]); board = createBoard(); score = 0; lines = 0; dropInterval = 800; isGameOver = false; revivedUsed = false; player.next = null;
+        document.getElementById('score').innerText = 0; playerReset(); lastTime = performance.now(); playTone(330, 'triangle', 0.2, 660);
+        if (ysdk && ysdk.features && ysdk.features.GameplayAPI) ysdk.features.GameplayAPI.start();
+    }
+    function handleRestart() {
+        if (ysdk && ysdk.adv) {
+            adPaused = true;
+            ysdk.adv.showFullscreenAdv({ callbacks: { onClose: () => { adPaused = false; startGame(); }, onError: () => { adPaused = false; startGame(); } } });
+        } else { startGame(); }
+    }
+    document.getElementById('sound-btn').addEventListener('click', () => { soundOn = !soundOn; document.getElementById('sound-btn').innerText = soundOn ? '🔊' : '🔇'; });
+    document.getElementById('play-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', handleRestart);
+    document.getElementById('revive-btn').addEventListener('click', watchAdToRevive);
+    document.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft') playerMove(-1); else if (e.key === 'ArrowRight') playerMove(1);
+        else if (e.key === 'ArrowDown') playerDrop(); else if (e.key === 'ArrowUp') playerRotate();
+        else if (e.code === 'Space') { e.preventDefault(); playerHardDrop(); }
+    });
+    document.getElementById('btn-left').addEventListener('pointerdown', e => { e.preventDefault(); playerMove(-1); });
+    document.getElementById('btn-right').addEventListener('pointerdown', e => { e.preventDefault(); playerMove(1); });
+    document.getElementById('btn-down').addEventListener('pointerdown', e => { e.preventDefault(); playerDrop(); });
+    document.getElementById('btn-rotate').addEventListener('pointerdown', e => { e.preventDefault(); playerRotate(); });
+    let tx = 0, ty = 0, tTime = 0;
+    document.addEventListener('touchstart', e => {
+        tx = e.touches[0].clientX;
+        ty = e.touches[0].clientY;
+        tTime = Date.now();
+    }, {passive: true});
+
+    document.addEventListener('touchend', e => {
+        if (e.target.closest('button') || e.target.closest('.modal')) return;
+        const dx = e.changedTouches[0].clientX - tx;
+        const dy = e.changedTouches[0].clientY - ty;
+        const dt = Date.now() - tTime;
+        if (Math.abs(dx) < 15 && Math.abs(dy) < 15 && dt < 250) playerRotate();
+        else if (Math.abs(dx) > Math.abs(dy)) playerMove(dx > 0 ? 1 : -1);
+        else if (dy > 30) { dt < 200 ? playerHardDrop() : playerDrop(); }
+    });
+
+    applyTheme('neon');
+    board = createBoard();
+    render();
+</script>
+</body>
+</html>
